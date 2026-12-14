@@ -1,0 +1,186 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const http = require("node:http");
+
+const { validateAndNormalizeLead } = require("../src/utils/validateLead");
+const { validateBlogPayload } = require("../src/routes/blogs");
+const { config } = require("../src/config/env");
+const {
+  verifyAdminCredentials,
+  createAdminToken,
+  verifyAdminToken,
+} = require("../src/utils/auth");
+const { createApp } = require("../src/app");
+
+test("validateAndNormalizeLead validates consultation lead cleanly", () => {
+  const res = validateAndNormalizeLead({
+    formType: "consultation",
+    sourcePage: "/about",
+    name: "Priya Sharma",
+    phone: "+91 98291 12345",
+    serviceType: "Landscape Design",
+    propertyType: "Villa",
+    notes: "",
+    message: "Lawn and courtyard trees",
+  });
+  assert.ok(res.data);
+  assert.match(res.data.referenceCode, /^MLB-CON-\d{5}$/);
+  assert.equal(res.data.sourcePage, "/about");
+  assert.equal(res.data.name, "Priya Sharma");
+});
+
+test("validateAndNormalizeLead validates nursery_partner location & PIN code", () => {
+  const bad = validateAndNormalizeLead({
+    formType: "nursery_partner",
+    sourcePage: "/join-us",
+    name: "Mahendra Singh",
+    phone: "9829122334",
+    nurseryDetails: {
+      nurseryName: "Aravalli Nursery",
+      streetAddress: "Tonk Road",
+      locality: "Sanganer",
+      city: "Jaipur",
+      pinCode: "3020",
+    },
+  });
+  assert.ok(bad.error);
+
+  const ok = validateAndNormalizeLead({
+    formType: "nursery_partner",
+    sourcePage: "/join-us",
+    name: "Mahendra Singh",
+    phone: "9829122334",
+    nurseryDetails: {
+      nurseryName: "Aravalli Nursery",
+      streetAddress: "Plot 12, Tonk Road",
+      locality: "Sanganer",
+      city: "Jaipur",
+      pinCode: "302029",
+      specialties: ["Flowering Shrubs", "Avenue & Shade Trees"],
+    },
+  });
+  assert.ok(ok.data);
+  assert.match(ok.data.referenceCode, /^MLB-NUR-\d{5}$/);
+  assert.equal(ok.data.nurseryDetails.pinCode, "302029");
+});
+
+test("validateAndNormalizeLead validates newsletter email", () => {
+  const bad = validateAndNormalizeLead({
+    formType: "newsletter",
+    sourcePage: "/blog",
+    email: "not-an-email",
+  });
+  assert.ok(bad.error);
+
+  const ok = validateAndNormalizeLead({
+    formType: "newsletter",
+    sourcePage: "/blog",
+    email: "Gardener@Example.com",
+  });
+  assert.ok(ok.data);
+  assert.equal(ok.data.email, "gardener@example.com");
+  assert.match(ok.data.referenceCode, /^MLB-NWS-\d{5}$/);
+});
+
+test("Admin credential verification and HMAC token roundtrip", () => {
+  assert.equal(
+    verifyAdminCredentials(config.adminEmail, config.adminPassword),
+    true
+  );
+  assert.equal(verifyAdminCredentials(config.adminEmail, "wrong-password"), false);
+
+  const token = createAdminToken(config.adminEmail);
+  const payload = verifyAdminToken(token);
+  assert.ok(payload);
+  assert.equal(payload.sub, config.adminEmail);
+  assert.equal(payload.role, "admin");
+
+  assert.equal(verifyAdminToken(`${token}tampered`), null);
+});
+
+test("Express app serves /api/health, /api/admin/login, and guards /api/admin/leads", async () => {
+  const app = createApp();
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const healthRes = await fetch(`${base}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const healthJson = await healthRes.json();
+    assert.equal(healthJson.status, "ok");
+    assert.equal(healthJson.service, "malibaba-backend");
+
+    const unauthRes = await fetch(`${base}/api/admin/leads`);
+    assert.equal(unauthRes.status, 401);
+
+    const badLogin = await fetch(`${base}/api/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: config.adminEmail, password: "wrong" }),
+    });
+    assert.equal(badLogin.status, 401);
+
+    const okLogin = await fetch(`${base}/api/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: config.adminEmail,
+        password: config.adminPassword,
+      }),
+    });
+    assert.equal(okLogin.status, 200);
+    const { token } = await okLogin.json();
+    assert.ok(token);
+
+    const meRes = await fetch(`${base}/api/admin/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(meRes.status, 200);
+    const meJson = await meRes.json();
+    assert.equal(meJson.admin.email, config.adminEmail);
+
+    // Without live DB connected, leads and blogs admin endpoints fail gracefully with 503
+    const leadsRes = await fetch(`${base}/api/admin/leads`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(leadsRes.status, 503);
+
+    const blogsUnauthRes = await fetch(`${base}/api/admin/blogs`);
+    assert.equal(blogsUnauthRes.status, 401);
+
+    const blogsRes = await fetch(`${base}/api/admin/blogs`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(blogsRes.status, 503);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("validateBlogPayload parses paragraphs, slug, and validates required fields", () => {
+  const bad = validateBlogPayload({ title: "", summary: "x", body: "para" }, false);
+  assert.ok(bad.error);
+
+  const ok = validateBlogPayload(
+    {
+      title: "Terrace Care Tips in Jaipur!",
+      category: "Plant Care",
+      topicId: "plant-care",
+      summary: "Keep rooftop greens thriving in Rajasthan summers.",
+      body: "First paragraph here.\n\nSecond paragraph here.",
+      readTime: "4 min read",
+      featured: true,
+      status: "published",
+    },
+    false
+  );
+  assert.ok(ok.data);
+  assert.equal(ok.data.slug, "terrace-care-tips-in-jaipur");
+  assert.deepEqual(ok.data.body, [
+    "First paragraph here.",
+    "Second paragraph here.",
+  ]);
+  assert.equal(ok.data.featured, true);
+});
