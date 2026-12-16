@@ -109,7 +109,7 @@ function validateBlogPayload(body, isUpdate = false) {
   if (!isUpdate || body.image !== undefined) {
     const img =
       cleanStr(body.image, 500) ||
-      "/images/services/garden-installation/hero-garden.jpg";
+      "https://res.cloudinary.com/uzcr8fc0/image/upload/v1797356191/malibaba/images/services/garden-installation/hero-garden.jpg";
     if (!img.startsWith("/") && !/^https?:\/\//i.test(img)) {
       return { error: "Image path must start with / or https://." };
     }

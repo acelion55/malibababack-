@@ -56,7 +56,7 @@ const blogPostSchema = new mongoose.Schema(
       required: true,
       trim: true,
       maxlength: 500,
-      default: "/images/services/garden-installation/hero-garden.jpg",
+      default: "https://res.cloudinary.com/uzcr8fc0/image/upload/v1797356191/malibaba/images/services/garden-installation/hero-garden.jpg",
     },
     alt: {
       type: String,

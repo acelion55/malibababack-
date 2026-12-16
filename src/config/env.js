@@ -24,11 +24,23 @@ const config = {
     process.env.AUTH_SECRET || "malibaba-local-dev-secret-replace-with-random-key",
   corsOrigins: parseOrigins(process.env.CORS_ORIGINS),
   ipSalt: process.env.IP_HASH_SALT || "malibaba-ip-salt",
+  cloudinary: {
+    cloudName: (process.env.CLOUDINARY_CLOUD_NAME || "").trim(),
+    apiKey: (process.env.CLOUDINARY_API_KEY || "").trim(),
+    apiSecret: (process.env.CLOUDINARY_API_SECRET || "").trim(),
+  },
 };
 
 function warnInsecureDefaults() {
   if (!config.mongodbUri) {
     console.warn("[config] MONGODB_URI is not set in backend/.env");
+  }
+  if (
+    !config.cloudinary.cloudName ||
+    !config.cloudinary.apiKey ||
+    !config.cloudinary.apiSecret
+  ) {
+    console.warn("[config] Cloudinary credentials are not fully configured in backend/.env");
   }
   if (
     config.nodeEnv === "production" &&

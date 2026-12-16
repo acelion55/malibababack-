@@ -51,6 +51,7 @@ function validateAndNormalizeLead(body) {
   const email = cleanStr(body.email, 180).toLowerCase();
   const serviceType = cleanStr(body.serviceType, 140);
   const propertyType = cleanStr(body.propertyType, 140);
+  const area = cleanStr(body.area, 120);
   const message = cleanStr(body.message, 3000);
 
   if (formType === "newsletter") {
@@ -129,6 +130,7 @@ function validateAndNormalizeLead(body) {
         email,
         serviceType: serviceType || "Nursery Partnership",
         propertyType: nurseryScale || "Partner Nursery",
+        area: area || locality,
         message,
         nurseryDetails: {
           nurseryName,
@@ -163,6 +165,7 @@ function validateAndNormalizeLead(body) {
       email,
       serviceType,
       propertyType,
+      area,
       message,
     },
   };

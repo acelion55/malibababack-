@@ -4,6 +4,10 @@ const http = require("node:http");
 
 const { validateAndNormalizeLead } = require("../src/utils/validateLead");
 const { validateBlogPayload } = require("../src/routes/blogs");
+const {
+  generateCloudinarySignature,
+  sanitizePublicIdSegment,
+} = require("../src/utils/cloudinary");
 const { config } = require("../src/config/env");
 const {
   verifyAdminCredentials,
@@ -20,12 +24,14 @@ test("validateAndNormalizeLead validates consultation lead cleanly", () => {
     phone: "+91 98291 12345",
     serviceType: "Landscape Design",
     propertyType: "Villa",
+    area: "Kishangarh Ring Road",
     notes: "",
     message: "Lawn and courtyard trees",
   });
   assert.ok(res.data);
   assert.match(res.data.referenceCode, /^MLB-CON-\d{5}$/);
   assert.equal(res.data.sourcePage, "/about");
+  assert.equal(res.data.area, "Kishangarh Ring Road");
   assert.equal(res.data.name, "Priya Sharma");
 });
 
@@ -183,4 +189,51 @@ test("validateBlogPayload parses paragraphs, slug, and validates required fields
     "Second paragraph here.",
   ]);
   assert.equal(ok.data.featured, true);
+});
+
+test("generateCloudinarySignature produces deterministic SHA-1 signatures", () => {
+  const sig = generateCloudinarySignature(
+    {
+      timestamp: 1700000000,
+      folder: "malibaba/uploads",
+      public_id: "garden-test",
+      file: "ignored",
+      api_key: "ignored",
+    },
+    "my-secret"
+  );
+  assert.match(sig, /^[a-f0-9]{40}$/);
+  assert.equal(sanitizePublicIdSegment("My Garden Photo!.png"), "my-garden-photo");
+});
+
+test("Admin media routes require auth and validate upload/delete input", async () => {
+  const app = createApp();
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const unauth = await fetch(`${base}/api/admin/media`);
+    assert.equal(unauth.status, 401);
+
+    const token = createAdminToken(config.adminEmail);
+    const badUpload = await fetch(`${base}/api/admin/media/upload`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ dataUrl: "not-an-image", fileName: "x.jpg" }),
+    });
+    assert.equal(badUpload.status, 400);
+
+    const badDelete = await fetch(`${base}/api/admin/media?publicId=other/foo`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(badDelete.status, 400);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

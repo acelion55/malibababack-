@@ -92,6 +92,12 @@ const leadSchema = new mongoose.Schema(
       maxlength: 140,
       default: "",
     },
+    area: {
+      type: String,
+      trim: true,
+      maxlength: 120,
+      default: "",
+    },
     message: {
       type: String,
       trim: true,

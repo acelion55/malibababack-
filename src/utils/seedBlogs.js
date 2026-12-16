@@ -1,4 +1,5 @@
 const { BlogPost } = require("../models/BlogPost");
+const cloudinaryManifest = require("../data/cloudinaryManifest.json");
 
 const INITIAL_BLOG_POSTS = [
   {
@@ -13,7 +14,7 @@ const INITIAL_BLOG_POSTS = [
       "Smart hardscaping—like clean stepping-stone walkways, shaded timber pergolas and mulched planting borders—dramatically limits weeding and soil evaporation. Pairing manicured lawn pockets with drip-irrigated perimeter beds keeps upkeep quick and predictable across summer peaks.",
       "Finally, scheduling seasonal pruning before the monsoon and automating early-morning watering schedules keeps roots cool and foliage vibrant with minimal daily effort.",
     ],
-    image: "/images/services/garden-installation/hero-garden.jpg",
+    image: "https://res.cloudinary.com/uzcr8fc0/image/upload/v1797356191/malibaba/images/services/garden-installation/hero-garden.jpg",
     alt: "Sunlit low-maintenance Jaipur lawn garden with curved stone pathway and flowering borders",
     readTime: "6 min read",
     publishedAtLabel: "Dec 04, 2026",
@@ -33,7 +34,7 @@ const INITIAL_BLOG_POSTS = [
       "Monsoon showers trigger rapid fresh leaf growth, yet excess standing moisture can starve container and bed roots of oxygen.",
       "Elevate terracotta pots slightly for brisk drainage, loosen compacted topsoil around shrubs, and apply gentle organic fungicidal prevention after heavy rain.",
     ],
-    image: "/images/extracted/service-plant-supply.jpg",
+    image: "https://res.cloudinary.com/uzcr8fc0/image/upload/v1797356181/malibaba/images/extracted/service-plant-supply.jpg",
     alt: "Lush green potted indoor and outdoor monsoon foliage",
     readTime: "5 min read",
     publishedAtLabel: "Dec 01, 2026",
@@ -53,7 +54,7 @@ const INITIAL_BLOG_POSTS = [
       "Year-round lawn resilience relies on proper cutting height—never scalping turf in intense summer sun—and regular edge defining along stone pathways.",
       "Pairing scheduled organic compost top-dressing with deep, less frequent watering encourages deep root systems that stay vivid between seasons.",
     ],
-    image: "/images/services/garden-maintenance/card-lawn-care.jpg",
+    image: "https://res.cloudinary.com/uzcr8fc0/image/upload/v1797356190/malibaba/images/services/garden-maintenance/card-lawn-care.jpg",
     alt: "Trimmed boxwood hedges along a bright sunlit manicured lawn path",
     readTime: "6 min read",
     publishedAtLabel: "Nov 28, 2026",
@@ -73,7 +74,7 @@ const INITIAL_BLOG_POSTS = [
       "Large villas and residential societies benefit enormously from native and semi-arid canopy trees such as Neem, Amaltas, Ashok and Plumeria.",
       "Proper tree-pit preparation and non-invasive root spacing keep pathways, boundary walls and underground utility lines safe for decades.",
     ],
-    image: "/images/plants/avenue-tree.jpg",
+    image: "https://res.cloudinary.com/uzcr8fc0/image/upload/v1797356183/malibaba/images/plants/avenue-tree.jpg",
     alt: "Flowering yellow avenue tree canopy over green landscape gardens",
     readTime: "6 min read",
     publishedAtLabel: "Nov 25, 2026",
@@ -93,7 +94,7 @@ const INITIAL_BLOG_POSTS = [
       "Choosing climate-suitable indoor foliage like Snake Plant, Areca Palm, Money Plant, and Peace Lily brings greenery inside with minimal fuss.",
       "Group potted plants away from direct AC blasts and water only once the top two inches of potting mix feel dry.",
     ],
-    image: "/images/extracted/cta-plants.png",
+    image: "https://res.cloudinary.com/uzcr8fc0/image/upload/v1797356176/malibaba/images/extracted/cta-plants.png",
     alt: "Healthy green Snake Plant leaves in terracotta nursery pots",
     readTime: "5 min read",
     publishedAtLabel: "Dec 02, 2026",
@@ -113,7 +114,7 @@ const INITIAL_BLOG_POSTS = [
       "Sprinkler zones work best across even stretches of manicured turf, delivering uniform surface hydration early in the morning.",
       "Concealed drip lines save water along hedges, kitchen gardens, and potted balcony borders without wetting walkways or foliage unnecessarily.",
     ],
-    image: "/images/extracted/service-irrigation-systems.jpg",
+    image: "https://res.cloudinary.com/uzcr8fc0/image/upload/v1797356182/malibaba/images/extracted/service-irrigation-systems.jpg",
     alt: "Automated lawn sprinkler spraying fine mist across green lawn",
     readTime: "6 min read",
     publishedAtLabel: "Nov 22, 2026",
@@ -133,7 +134,7 @@ const INITIAL_BLOG_POSTS = [
       "Combining heat-loving shrubs like Bougainvillea and Tecoma with winter annuals guarantees non-stop petal colour without replanting the entire yard each quarter.",
       "Mulched beds lock in soil moisture around flowering roots through peak May afternoons.",
     ],
-    image: "/images/plants/bougainvillea.jpg",
+    image: "https://res.cloudinary.com/uzcr8fc0/image/upload/v1797356183/malibaba/images/plants/bougainvillea.jpg",
     alt: "Bright magenta flowering Bougainvillea pergola cluster",
     readTime: "4 min read",
     publishedAtLabel: "Nov 18, 2026",
@@ -150,6 +151,23 @@ async function seedInitialBlogsIfEmpty() {
     if (existingCount === 0) {
       await BlogPost.insertMany(INITIAL_BLOG_POSTS);
       console.log(`[seed] Seeded ${INITIAL_BLOG_POSTS.length} initial blog articles`);
+      return;
+    }
+
+    const legacyPosts = await BlogPost.find({
+      image: /^\/(images|loga_malibaba)\//,
+    });
+    let migrated = 0;
+    for (const post of legacyPosts) {
+      const nextUrl = cloudinaryManifest[post.image];
+      if (nextUrl) {
+        post.image = nextUrl;
+        await post.save();
+        migrated += 1;
+      }
+    }
+    if (migrated > 0) {
+      console.log(`[seed] Migrated ${migrated} blog cover image(s) to Cloudinary URLs`);
     }
   } catch (err) {
     console.warn("[seed] Could not seed initial blogs:", err.message);
