@@ -8,6 +8,11 @@ const {
   generateCloudinarySignature,
   sanitizePublicIdSegment,
 } = require("../src/utils/cloudinary");
+const {
+  resolveHealthUrl,
+  pingHealth,
+  startHealthKeepAlive,
+} = require("../src/utils/keepAlive");
 const { config } = require("../src/config/env");
 const {
   verifyAdminCredentials,
@@ -233,6 +238,43 @@ test("Admin media routes require auth and validate upload/delete input", async (
       headers: { Authorization: `Bearer ${token}` },
     });
     assert.equal(badDelete.status, 400);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("Health keep-alive resolves URLs, pings /api/health, and schedules 15-minute intervals", async () => {
+  assert.equal(resolveHealthUrl(8080, ""), "http://127.0.0.1:8080/api/health");
+  assert.equal(
+    resolveHealthUrl(8080, "https://api.malibaba.in/"),
+    "https://api.malibaba.in/api/health"
+  );
+  assert.equal(
+    resolveHealthUrl(8080, "https://api.malibaba.in/api/health"),
+    "https://api.malibaba.in/api/health"
+  );
+
+  const app = createApp();
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+
+  try {
+    const result = await pingHealth(`http://127.0.0.1:${port}/api/health`, {
+      logger: { log: () => {}, warn: () => {} },
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.status, 200);
+
+    const handle = startHealthKeepAlive({
+      enabled: true,
+      port,
+      intervalMinutes: 15,
+      logger: { log: () => {}, warn: () => {} },
+    });
+    assert.equal(handle.enabled, true);
+    assert.equal(handle.intervalMs, 15 * 60 * 1000);
+    handle.stop();
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

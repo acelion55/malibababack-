@@ -29,6 +29,11 @@ const config = {
     apiKey: (process.env.CLOUDINARY_API_KEY || "").trim(),
     apiSecret: (process.env.CLOUDINARY_API_SECRET || "").trim(),
   },
+  keepAlive: {
+    enabled: process.env.KEEP_ALIVE_ENABLED !== "false",
+    url: (process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL || "").trim(),
+    intervalMinutes: Math.max(1, Number(process.env.KEEP_ALIVE_INTERVAL_MINUTES) || 15),
+  },
 };
 
 function warnInsecureDefaults() {

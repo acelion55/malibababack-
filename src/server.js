@@ -1,14 +1,23 @@
 const { config, warnInsecureDefaults } = require("./config/env");
 const { connectDatabase, disconnectDatabase } = require("./config/db");
 const { seedInitialBlogsIfEmpty } = require("./utils/seedBlogs");
+const { startHealthKeepAlive } = require("./utils/keepAlive");
 const { createApp } = require("./app");
 
 async function startServer() {
   warnInsecureDefaults();
 
   const app = createApp();
+  let keepAliveHandle = { stop: () => {} };
+
   const server = app.listen(config.port, config.host, () => {
     console.log(`[server] Malibaba API listening on http://${config.host}:${config.port}`);
+    keepAliveHandle = startHealthKeepAlive({
+      enabled: config.keepAlive.enabled,
+      port: config.port,
+      configuredUrl: config.keepAlive.url,
+      intervalMinutes: config.keepAlive.intervalMinutes,
+    });
   });
 
   server.on("error", (err) => {
@@ -25,6 +34,7 @@ async function startServer() {
 
   const shutdown = async (signal) => {
     console.log(`[server] Received ${signal}, shutting down gracefully...`);
+    keepAliveHandle.stop();
     server.close(async () => {
       await disconnectDatabase().catch(() => {});
       process.exit(0);
