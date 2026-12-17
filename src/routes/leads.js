@@ -160,6 +160,33 @@ adminLeadsRouter.get("/", async (req, res, next) => {
   }
 });
 
+// POST /api/admin/leads/bulk-delete
+adminLeadsRouter.post("/bulk-delete", async (req, res, next) => {
+  try {
+    const rawIds = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = [...new Set(rawIds.map((id) => String(id).trim()))];
+
+    if (ids.length === 0) {
+      return res.status(400).json({ error: "Select at least one lead to delete." });
+    }
+    if (ids.length > 100) {
+      return res.status(400).json({ error: "Too many leads selected in one request." });
+    }
+    if (ids.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
+      return res.status(400).json({ error: "One or more lead IDs are invalid." });
+    }
+
+    const result = await Lead.deleteMany({ _id: { $in: ids } });
+    return res.json({
+      success: true,
+      deletedCount: result.deletedCount || 0,
+      ids,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 // PATCH /api/admin/leads/:id
 adminLeadsRouter.patch("/:id", async (req, res, next) => {
   try {

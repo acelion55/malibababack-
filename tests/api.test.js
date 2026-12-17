@@ -4,6 +4,7 @@ const http = require("node:http");
 
 const { validateAndNormalizeLead } = require("../src/utils/validateLead");
 const { validateBlogPayload } = require("../src/routes/blogs");
+const { validateBulkReviewsPayload } = require("../src/routes/reviews");
 const {
   generateCloudinarySignature,
   sanitizePublicIdSegment,
@@ -275,6 +276,53 @@ test("Health keep-alive resolves URLs, pings /api/health, and schedules 15-minut
     assert.equal(handle.enabled, true);
     assert.equal(handle.intervalMs, 15 * 60 * 1000);
     handle.stop();
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("validateBulkReviewsPayload normalizes rows, skips short/duplicate entries, and sets pending status", () => {
+  const empty = validateBulkReviewsPayload({ reviews: [] });
+  assert.ok(empty.error);
+
+  const res = validateBulkReviewsPayload({
+    batchName: "jaipur-batch.xlsx",
+    reviews: [
+      { text: "Great lawn work by Malibaba in Jaipur!", category: "Landscaping", tag: "Villa" },
+      { text: "Great lawn work by Malibaba in Jaipur!", category: "Landscaping" },
+      { text: "ok" },
+      "Fresh indoor plants delivered from Malibaba nursery Sanganer.",
+    ],
+  });
+
+  assert.equal(res.error, undefined);
+  assert.equal(res.data.length, 2);
+  assert.equal(res.skippedDuplicatesInFile, 1);
+  assert.equal(res.skippedEmpty, 1);
+  assert.equal(res.data[0].status, "pending");
+  assert.equal(res.data[0].copiedAt, null);
+  assert.equal(res.data[0].batchName, "jaipur-batch.xlsx");
+});
+
+test("Admin reviews endpoint requires auth and public review routes mount cleanly", async () => {
+  const app = createApp();
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const unauth = await fetch(`${base}/api/admin/reviews`);
+    assert.equal(unauth.status, 401);
+
+    const token = createAdminToken(config.adminEmail);
+    const authedNoDb = await fetch(`${base}/api/admin/reviews`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(authedNoDb.status, 503);
+
+    const nextNoDb = await fetch(`${base}/api/reviews/next`);
+    assert.equal(nextNoDb.status, 503);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

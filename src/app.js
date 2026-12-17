@@ -5,6 +5,10 @@ const { config } = require("./config/env");
 const { getDatabaseStateLabel } = require("./config/db");
 const { publicLeadsRouter, adminLeadsRouter } = require("./routes/leads");
 const { publicBlogsRouter, adminBlogsRouter } = require("./routes/blogs");
+const {
+  publicReviewsRouter,
+  adminReviewsRouter,
+} = require("./routes/reviews");
 const { adminMediaRouter } = require("./routes/media");
 const adminAuthRouter = require("./routes/adminAuth");
 
@@ -35,6 +39,11 @@ function createApp() {
   );
 
   app.use("/api/admin/media", express.json({ limit: "15mb" }), adminMediaRouter);
+  app.use(
+    "/api/admin/reviews",
+    express.json({ limit: "2mb" }),
+    adminReviewsRouter
+  );
   app.use(express.json({ limit: "64kb" }));
 
   app.get("/api/health", (_req, res) => {
@@ -48,6 +57,7 @@ function createApp() {
 
   app.use("/api/leads", publicLeadsRouter);
   app.use("/api/blogs", publicBlogsRouter);
+  app.use("/api/reviews", publicReviewsRouter);
   app.use("/api/admin", adminAuthRouter);
   app.use("/api/admin/leads", adminLeadsRouter);
   app.use("/api/admin/blogs", adminBlogsRouter);
