@@ -327,3 +327,38 @@ test("Admin reviews endpoint requires auth and public review routes mount cleanl
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("validateAndNormalizeLead validates student_program applications cleanly", () => {
+  const missingPhone = validateAndNormalizeLead({
+    formType: "student_program",
+    sourcePage: "/student-program",
+    name: "Aman Verma",
+    phone: "1234",
+    studentDetails: {
+      course: "B.Sc Horticulture",
+      college: "SKN Agriculture University",
+      currentYear: "3rd Year",
+      city: "Jaipur",
+    },
+  });
+  assert.ok(missingPhone.error);
+
+  const ok = validateAndNormalizeLead({
+    formType: "student_program",
+    sourcePage: "/student-program",
+    name: "Aman Verma",
+    phone: "9829112233",
+    studentDetails: {
+      course: "B.Sc Horticulture",
+      college: "SKN Agriculture University",
+      currentYear: "3rd Year",
+      city: "Jaipur",
+      resumeFileName: "aman-cv.pdf",
+    },
+  });
+  assert.ok(ok.data);
+  assert.match(ok.data.referenceCode, /^MLB-STU-\d{5}$/);
+  assert.equal(ok.data.sourcePage, "/student-program");
+  assert.equal(ok.data.studentDetails.course, "B.Sc Horticulture");
+  assert.equal(ok.data.studentDetails.college, "SKN Agriculture University");
+});

@@ -99,6 +99,9 @@ adminLeadsRouter.get("/", async (req, res, next) => {
         { "nurseryDetails.nurseryName": safePattern },
         { "nurseryDetails.locality": safePattern },
         { "nurseryDetails.city": safePattern },
+        { "studentDetails.college": safePattern },
+        { "studentDetails.course": safePattern },
+        { "studentDetails.city": safePattern },
       ];
     }
 

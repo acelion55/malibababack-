@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const FORM_TYPES = [
   "consultation",
   "nursery_partner",
+  "student_program",
   "garden_installation",
   "garden_maintenance",
   "irrigation_systems",
@@ -28,6 +29,17 @@ const nurseryDetailsSchema = new mongoose.Schema(
     mapLink: { type: String, trim: true, maxlength: 500 },
     nurseryScale: { type: String, trim: true, maxlength: 120 },
     specialties: { type: [String], default: [] },
+  },
+  { _id: false }
+);
+
+const studentDetailsSchema = new mongoose.Schema(
+  {
+    course: { type: String, trim: true, maxlength: 120 },
+    college: { type: String, trim: true, maxlength: 200 },
+    currentYear: { type: String, trim: true, maxlength: 60 },
+    city: { type: String, trim: true, maxlength: 100 },
+    resumeFileName: { type: String, trim: true, maxlength: 180 },
   },
   { _id: false }
 );
@@ -106,6 +118,10 @@ const leadSchema = new mongoose.Schema(
     },
     nurseryDetails: {
       type: nurseryDetailsSchema,
+      default: undefined,
+    },
+    studentDetails: {
+      type: studentDetailsSchema,
       default: undefined,
     },
     adminNotes: {

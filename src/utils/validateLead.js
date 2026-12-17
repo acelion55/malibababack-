@@ -4,6 +4,7 @@ const { FORM_TYPES } = require("../models/Lead");
 const PREFIX_MAP = {
   consultation: "CON",
   nursery_partner: "NUR",
+  student_program: "STU",
   garden_installation: "INS",
   garden_maintenance: "MNT",
   irrigation_systems: "IRR",
@@ -141,6 +142,64 @@ function validateAndNormalizeLead(body) {
           mapLink,
           nurseryScale,
           specialties,
+        },
+      },
+    };
+  }
+
+  if (formType === "student_program") {
+    const rawStudent =
+      body.studentDetails && typeof body.studentDetails === "object"
+        ? body.studentDetails
+        : {};
+    const course = cleanStr(rawStudent.course || serviceType, 120);
+    const college = cleanStr(rawStudent.college, 200);
+    const currentYear = cleanStr(rawStudent.currentYear || propertyType, 60);
+    const city = cleanStr(rawStudent.city || area, 100);
+    const resumeFileName = cleanStr(rawStudent.resumeFileName, 180);
+
+    if (!name) {
+      return { error: "Please enter your full name." };
+    }
+    if (digitCount(phone) < 10) {
+      return { error: "Please enter a valid 10-digit phone or WhatsApp number." };
+    }
+    if (!course || !college || !currentYear) {
+      return {
+        error: "Please fill in your course, current year, and college / university.",
+      };
+    }
+
+    const summaryMessage =
+      message ||
+      [
+        `${course} (${currentYear})`,
+        college,
+        city ? `City: ${city}` : "",
+        resumeFileName ? `Resume: ${resumeFileName}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+
+    return {
+      data: {
+        referenceCode: generateReferenceCode(formType),
+        formType,
+        sourcePage: sourcePage === "/" ? "/student-program" : sourcePage,
+        status: "new",
+        name,
+        phone,
+        email,
+        serviceType: course,
+        propertyType: currentYear,
+        area: city,
+        message: summaryMessage,
+        studentDetails: {
+          course,
+          college,
+          currentYear,
+          city,
+          resumeFileName,
         },
       },
     };
