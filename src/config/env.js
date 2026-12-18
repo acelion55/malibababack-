@@ -12,6 +12,12 @@ function parseOrigins(raw) {
     .filter(Boolean);
 }
 
+const jwtSecret = (
+  process.env.JWT_SECRET ||
+  process.env.AUTH_SECRET ||
+  "malibaba-local-dev-secret-replace-with-random-key"
+).trim();
+
 const config = {
   port: Number(process.env.PORT) || 8080,
   host: process.env.HOST || "0.0.0.0",
@@ -19,9 +25,11 @@ const config = {
   mongodbUri: process.env.MONGODB_URI || "",
   adminEmail: (process.env.ADMIN_EMAIL || "admin@malibaba.in").trim().toLowerCase(),
   adminPassword: process.env.ADMIN_PASSWORD || "",
-  adminPasswordHash: process.env.ADMIN_PASSWORD_HASH || "",
-  authSecret:
-    process.env.AUTH_SECRET || "malibaba-local-dev-secret-replace-with-random-key",
+  adminPasswordHash: (process.env.ADMIN_PASSWORD_HASH || "").trim(),
+  jwt: {
+    secret: jwtSecret,
+    expiresIn: (process.env.JWT_EXPIRES_IN || "1d").trim() || "1d",
+  },
   corsOrigins: parseOrigins(process.env.CORS_ORIGINS),
   ipSalt: process.env.IP_HASH_SALT || "malibaba-ip-salt",
   cloudinary: {
@@ -49,16 +57,18 @@ function warnInsecureDefaults() {
   }
   if (
     config.nodeEnv === "production" &&
-    (!config.authSecret || config.authSecret.includes("replace-with-random"))
+    (!config.jwt.secret || config.jwt.secret.includes("replace-with-random"))
   ) {
-    console.warn("[security] Replace AUTH_SECRET in production before exposing the API.");
+    console.warn("[security] Replace JWT_SECRET in production before exposing the API.");
   }
   if (
     config.nodeEnv === "production" &&
     !config.adminPasswordHash &&
     (!config.adminPassword || config.adminPassword.includes("change-this"))
   ) {
-    console.warn("[security] Set strong ADMIN_EMAIL and ADMIN_PASSWORD in backend/.env.");
+    console.warn(
+      `[security] Set a strong ADMIN_PASSWORD in backend/.env for the initial admin seed (${config.adminEmail}).`
+    );
   }
 }
 

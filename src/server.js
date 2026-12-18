@@ -1,6 +1,7 @@
 const { config, warnInsecureDefaults } = require("./config/env");
 const { connectDatabase, disconnectDatabase } = require("./config/db");
 const { seedInitialBlogsIfEmpty } = require("./utils/seedBlogs");
+const { seedInitialAdminIfMissing } = require("./utils/seedAdmin");
 const { startHealthKeepAlive } = require("./utils/keepAlive");
 const { createApp } = require("./app");
 
@@ -26,8 +27,9 @@ async function startServer() {
   });
 
   // Connect MongoDB without blocking HTTP server readiness
-  connectDatabase().then((connected) => {
+  connectDatabase().then(async (connected) => {
     if (connected) {
+      await seedInitialAdminIfMissing();
       seedInitialBlogsIfEmpty();
     }
   });

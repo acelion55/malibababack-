@@ -10,16 +10,24 @@ function extractToken(req) {
 
 function requireAdmin(req, res, next) {
   const token = extractToken(req);
-  const payload = verifyAdminToken(token);
 
-  if (!payload) {
+  if (!token) {
     return res.status(401).json({
       error: "Authentication required. Please sign in as admin.",
     });
   }
 
+  const payload = verifyAdminToken(token);
+
+  if (!payload) {
+    return res.status(401).json({
+      error: "Session is invalid or has expired. Please sign in again.",
+    });
+  }
+
   req.admin = {
-    email: payload.sub,
+    id: payload.sub,
+    email: payload.email || payload.sub,
     role: payload.role,
   };
   return next();

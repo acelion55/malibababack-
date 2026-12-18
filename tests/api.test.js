@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
+const bcrypt = require("bcryptjs");
 
 const { validateAndNormalizeLead } = require("../src/utils/validateLead");
 const { validateBlogPayload } = require("../src/routes/blogs");
@@ -16,10 +17,12 @@ const {
 } = require("../src/utils/keepAlive");
 const { config } = require("../src/config/env");
 const {
-  verifyAdminCredentials,
+  hashPassword,
+  verifyPassword,
   createAdminToken,
   verifyAdminToken,
 } = require("../src/utils/auth");
+const { Admin } = require("../src/models/Admin");
 const { createApp } = require("../src/app");
 
 test("validateAndNormalizeLead validates consultation lead cleanly", () => {
@@ -94,20 +97,27 @@ test("validateAndNormalizeLead validates newsletter email", () => {
   assert.match(ok.data.referenceCode, /^MLB-NWS-\d{5}$/);
 });
 
-test("Admin credential verification and HMAC token roundtrip", () => {
-  assert.equal(
-    verifyAdminCredentials(config.adminEmail, config.adminPassword),
-    true
-  );
-  assert.equal(verifyAdminCredentials(config.adminEmail, "wrong-password"), false);
+test("Admin password hashing (bcrypt) and JWT roundtrip", async () => {
+  const hash = await hashPassword("correct horse battery staple");
+  assert.match(hash, /^\$2[aby]\$/);
+  assert.equal(await verifyPassword("correct horse battery staple", hash), true);
+  assert.equal(await verifyPassword("wrong-password", hash), false);
+  assert.equal(await verifyPassword("anything", "not-a-bcrypt-hash"), false);
+  assert.equal(await verifyPassword("anything", ""), false);
 
-  const token = createAdminToken(config.adminEmail);
+  const token = createAdminToken({
+    id: "64b7f0c2a1b2c3d4e5f6a7b8",
+    email: config.adminEmail,
+    role: "admin",
+  });
   const payload = verifyAdminToken(token);
   assert.ok(payload);
-  assert.equal(payload.sub, config.adminEmail);
+  assert.equal(payload.sub, "64b7f0c2a1b2c3d4e5f6a7b8");
+  assert.equal(payload.email, config.adminEmail);
   assert.equal(payload.role, "admin");
 
   assert.equal(verifyAdminToken(`${token}tampered`), null);
+  assert.equal(verifyAdminToken(""), null);
 });
 
 test("Express app serves /api/health, /api/admin/login, and guards /api/admin/leads", async () => {
@@ -116,6 +126,18 @@ test("Express app serves /api/health, /api/admin/login, and guards /api/admin/le
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
   const base = `http://127.0.0.1:${port}`;
+
+  const originalFindOne = Admin.findOne;
+  const originalUpdateOne = Admin.updateOne;
+  const fakeAdmin = {
+    _id: "64b7f0c2a1b2c3d4e5f6a7b8",
+    email: config.adminEmail,
+    role: "admin",
+    isActive: true,
+    passwordHash: bcrypt.hashSync(config.adminPassword, 4),
+  };
+  Admin.findOne = () => ({ select: async () => fakeAdmin });
+  Admin.updateOne = async () => ({ acknowledged: true });
 
   try {
     const healthRes = await fetch(`${base}/api/health`);
@@ -126,6 +148,11 @@ test("Express app serves /api/health, /api/admin/login, and guards /api/admin/le
 
     const unauthRes = await fetch(`${base}/api/admin/leads`);
     assert.equal(unauthRes.status, 401);
+
+    const invalidTokenRes = await fetch(`${base}/api/admin/me`, {
+      headers: { Authorization: "Bearer not-a-real-jwt" },
+    });
+    assert.equal(invalidTokenRes.status, 401);
 
     const badLogin = await fetch(`${base}/api/admin/login`, {
       method: "POST",
@@ -143,8 +170,10 @@ test("Express app serves /api/health, /api/admin/login, and guards /api/admin/le
       }),
     });
     assert.equal(okLogin.status, 200);
-    const { token } = await okLogin.json();
+    const { token, admin } = await okLogin.json();
     assert.ok(token);
+    assert.equal(admin.email, config.adminEmail);
+    assert.equal(admin.role, "admin");
 
     const meRes = await fetch(`${base}/api/admin/me`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -152,6 +181,7 @@ test("Express app serves /api/health, /api/admin/login, and guards /api/admin/le
     assert.equal(meRes.status, 200);
     const meJson = await meRes.json();
     assert.equal(meJson.admin.email, config.adminEmail);
+    assert.equal(meJson.admin.id, fakeAdmin._id);
 
     // Without live DB connected, leads and blogs admin endpoints fail gracefully with 503
     const leadsRes = await fetch(`${base}/api/admin/leads`, {
@@ -167,6 +197,8 @@ test("Express app serves /api/health, /api/admin/login, and guards /api/admin/le
     });
     assert.equal(blogsRes.status, 503);
   } finally {
+    Admin.findOne = originalFindOne;
+    Admin.updateOne = originalUpdateOne;
     await new Promise((resolve) => server.close(resolve));
   }
 });
